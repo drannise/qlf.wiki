@@ -1,4 +1,3 @@
-qz
 package quantlab.compressor;
 
 import java.nio.ByteBuffer;
@@ -200,8 +199,3 @@ public class EbatEncoder implements Encoder {
         System.out.println(Integer.toBinaryString(combined & 255));
     }
 }
-Comment on gist
- 
-Leave a comment
- Comment
- Desktop version
