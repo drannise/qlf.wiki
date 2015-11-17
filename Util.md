@@ -1,4 +1,4 @@
-package quantlab.compressor;
+package qlf;
 
 import java.util.Arrays;
 
@@ -12,7 +12,12 @@ public class Util {
     public static final char[] SIDES = new char[] {'B', 'b', 'A', 'a', 'T'};
     public static final char[] CONDITIONS = new char[] {0, 0, 0, 0};
 
-    public static final byte SPECIAL_BYTE = (byte)-1;
+    public static final int BYTE_POS_PRICE = 7;
+    public static final int BYTE_POS_XSC = 6;
+    public static final int BYTE_POS_SYMBOL = 3;
+    public static final int BYTE_POS_SENDTIME = 2;
+    public static final int BYTE_POS_RECVTIME = 1;
+    public static final int BYTE_POS_SIZE = 0;
 
     public enum TYPE { BYTE, SHORT, INT, LONG }
 
@@ -20,24 +25,23 @@ public class Util {
         boolean neg = d.charAt(0) == '-';
         if (neg)
             d = d.substring(1);
-        int precision = d.length() - d.indexOf(".") - 1;
-        if (precision == d.length())
-            precision = 0;
-        int num = (int)(Double.parseDouble(d) * (int)Math.pow(10, precision));
-        // save the precision bits at 28-31 hoping we don't have this big price number
-        num |= precision << 27;
+        int num = Integer.parseInt(d.replace(".", ""));
         if (neg)
-            num |= 1 << 31;
+            num = -num;
         return num;
     }
 
-    public static String unpackPrice(int price) {
-        int precision = (price >> 27) & 15;
-        price &= ~(15 << 27);
+    public static byte packPricePrecision(String d) {
+        byte precision = (byte)(d.length() - d.indexOf(".") - 1);
+        if (precision == d.length())
+            precision = 0;
+        return precision;
+    }
 
-        boolean neg = (price >>> 31) == 1;
-        //noinspection NumericOverflow
-        price &= Integer.MAX_VALUE;
+    public static String unpackPrice(int price, byte precision) {
+        boolean neg = price < 0;
+        if (neg)
+            price = -price;
 
         String d = String.valueOf(price);
         if (precision == 0)
@@ -45,7 +49,8 @@ public class Util {
         if (precision == d.length())
             return (neg) ? "-0." + d : "0." + d;
         if (precision > d.length()) {
-            for (int i = 0; i < precision - d.length(); i++)
+            int dlen = d.length();
+            for (int i = 0; i < precision - dlen; i++)
                 d = "0" + d;
             return (neg) ? "-0." + d: "0." + d;
         }
@@ -106,6 +111,14 @@ public class Util {
             default:
                 return TYPE.LONG;
         }
+    }
+
+    public static byte setBit(byte b, int pos) {
+        return (byte)(b | (1 << pos));
+    }
+
+    public static boolean bitSet(byte b, int pos) {
+        return  ((b >> pos) & 1) == 1;
     }
 
     /**
