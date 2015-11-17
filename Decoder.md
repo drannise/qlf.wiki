@@ -1,6 +1,6 @@
-package quantlab.compressor;
+package qlf;
 
-import quantlab.compressor.Util.TYPE;
+import qlf.Util.TYPE;
 
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -14,20 +14,22 @@ import java.util.Map;
  * Created by drannise on 16/11/2015
  */
 public class EbatDecoder implements Decoder {
-    private static final int MAX_FIELD_LENGTH = 4 + 1 + 1 + 4 * 2 + 2 * 2;
+    private static final int MAX_FIELD_LENGTH = 1 + 4 + 1 + 1 + 1 + 4 * 2 + 2 * 2;
     private static final int CHUNK_SIZE = 1024 * 4;
 
     private final ByteBuffer buffer = ByteBuffer.allocate(CHUNK_SIZE);
 
     private long msgCount;
 
-    // map from symbols to their codes
+    // map from codes to symbols
     private final Map<Short, String> symbolsMap = new HashMap<>();
 
-    private int lastPrice = -1;
-    private short lastSymbolCode = -1;
-    private long lastSendTime = -1;
-    private long lastSize = -1;
+    private int currPrice;
+    private byte currPrecision;
+    private byte currXchSideCond;
+    private short currSymbolCode;
+    private long currSendTime;
+    private long currSize;
 
     @Override
     public void decodeMeta(FileChannel channel) throws IOException {
@@ -68,10 +70,17 @@ public class EbatDecoder implements Decoder {
         flush(channel, buffer);
 
         while (msgCount > 0) {
-            int price = buffer.getInt();
-            if (price == Util.SPECIAL_BYTE) price = lastPrice; else lastPrice = price;
+            byte values = buffer.get();
 
-            char[] xchSideCond = Util.unpackXchSideCond(buffer.get());
+            if (Util.bitSet(values, Util.BYTE_POS_PRICE)) {
+                currPrecision = buffer.get();
+                TYPE priceType = Util.unpackType(currPrecision, 4);
+                currPrice = (int)getLong(buffer, priceType);
+                currPrecision = (byte)(currPrecision & 15);         // mask-off the higher 4 bits, they are not needed any more
+            }
+
+            if (Util.bitSet(values, Util.BYTE_POS_XSC)) currXchSideCond = buffer.get();
+            char[] xchSideCond = Util.unpackXchSideCond(currXchSideCond);
 
             byte types = buffer.get();
             TYPE symbolType = Util.unpackType(types, 0);
@@ -79,23 +88,20 @@ public class EbatDecoder implements Decoder {
             TYPE recvTimeType = Util.unpackType(types, 4);
             TYPE sizeType = Util.unpackType(types, 6);
 
-            short symbolCode = (short)getLong(buffer, symbolType);
-            if (symbolCode == Util.SPECIAL_BYTE) symbolCode = lastSymbolCode; else lastSymbolCode = symbolCode;
-            long sendTime = getLong(buffer, sendTimeType);
-            if (sendTime == Util.SPECIAL_BYTE) sendTime = lastSendTime; else lastSendTime = sendTime;
-            long recvTime = getLong(buffer, recvTimeType);
-            if (recvTime == Util.SPECIAL_BYTE) recvTime = sendTime;
-            long size = getLong(buffer, sizeType);
-            if (size == Util.SPECIAL_BYTE) size = lastSize; else lastSize = size;
+            if (Util.bitSet(values, Util.BYTE_POS_SYMBOL)) currSymbolCode = (short)getLong(buffer, symbolType);
+            if (Util.bitSet(values, Util.BYTE_POS_SENDTIME)) currSendTime = getLong(buffer, sendTimeType);
+            long lastRecvTime = currSendTime;
+            if (Util.bitSet(values, Util.BYTE_POS_RECVTIME)) lastRecvTime = getLong(buffer, recvTimeType);
+            if (Util.bitSet(values, Util.BYTE_POS_SIZE)) currSize = getLong(buffer, sizeType);
 
-            sb.append(symbolsMap.get(symbolCode));
+            sb.append(symbolsMap.get(currSymbolCode));
             sb.append(",").append(xchSideCond[0]);
             sb.append(",").append(xchSideCond[1]);
             sb.append(",").append(xchSideCond[2]);
-            sb.append(",").append(sendTime);
-            sb.append(",").append(recvTime);
-            sb.append(",").append(Util.unpackPrice(price));
-            sb.append(",").append(size).append("\r\n");
+            sb.append(",").append(currSendTime);
+            sb.append(",").append(lastRecvTime);
+            sb.append(",").append(Util.unpackPrice(currPrice, currPrecision));
+            sb.append(",").append(currSize).append("\r\n");
             msgCount--;
 
             writer.append(sb.toString());
