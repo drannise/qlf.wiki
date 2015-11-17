@@ -1,8 +1,10 @@
-package qlf;
+package quantlab.compressor;
 
-import qlf.Util.TYPE;
+import quantlab.compressor.Util.TYPE;
 
+import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.Charset;
 import java.util.HashMap;
 import java.util.Map;
@@ -34,45 +36,44 @@ public class EbatEncoder implements Encoder {
 
         // price and exchange|side|condition first as they are fixed length (int and byte)
         int price = Util.packPrice(parts[6]);
-        boolean priceSame = (price == lastPrice);
-        if (!priceSame)
+//        if (price == lastPrice) buffer.put(Util.SPECIAL_BYTE);
+//        else {
+            buffer.putInt(price);
             lastPrice = price;
-        putIfNotSame(price, priceSame, buffer);
+//        }
 
-        buffer.put(Util.packXchSideCond(parts[1], parts[2], parts[3]));
+        byte xchSideCond = Util.packXchSideCond(parts[1], parts[2], parts[3]);
+        buffer.put(xchSideCond);
 
         // variable-length fields next
-        short symbolCode = parseSymbol(parts[0]);
-        boolean codeSame = (symbolCode == lastSymbolCode);
-        if (!codeSame)
-            lastSymbolCode = symbolCode;
-
-        putIfNotSame(symbolCode, codeSame, buffer);
-
+        short symbolCode = encodeSymbol(parts[0]);
         long sendTime = Long.parseLong(parts[4]);
         long recvTime = Long.parseLong(parts[5]);
-        long size = Long.parseLong(parts[7]);
+        short size = Short.parseShort(parts[7]);
 
         // types byte for symbol, sendtime, recvtime and size
-        TYPE sendTimeType = type(sendTime);
-        TYPE recvTimeType = type(recvTime);
-        TYPE priceType = type(price);
-        TYPE sizeType = type(size);
+        TYPE symbolCodeType = Util.type(symbolCode);
+        TYPE sendTimeType = Util.type(sendTime);
+        TYPE recvTimeType = Util.type(recvTime);
+        TYPE sizeType = Util.type(size);
 
+        boolean symbolCodeSame = (symbolCode == lastSymbolCode);
         boolean sendSame = (sendTime == lastSendTime);
         boolean recvSame = (recvTime == sendTime);
         boolean sizeSame = (size == lastSize);
 
+        if (symbolCodeSame) symbolCodeType = TYPE.BYTE; else lastSymbolCode = symbolCode;
         if (sendSame) sendTimeType = TYPE.BYTE; else lastSendTime = sendTime;
         if (recvSame) recvTimeType = TYPE.BYTE;
         if (sizeSame) sizeType = TYPE.BYTE; else lastSize = size;
 
-        byte types = packType(Util.SPECIAL_BYTE, sendTimeType, 0);
-        types = packType(types, recvTimeType, 2);
-        types = packType(types, priceType, 4);
-        types = packType(types, sizeType, 6);
+        byte types = Util.packType((byte)0, symbolCodeType, 0);
+        types = Util.packType(types, sendTimeType, 2);
+        types = Util.packType(types, recvTimeType, 4);
+        types = Util.packType(types, sizeType, 6);
         buffer.put(types);
 
+        putIfNotSame(symbolCode, symbolCodeSame, buffer);
         putIfNotSame(sendTime, sendSame, buffer);
         putIfNotSame(recvTime, recvSame, buffer);
         putIfNotSame(size, sizeSame, buffer);
@@ -83,8 +84,9 @@ public class EbatEncoder implements Encoder {
     }
 
     @Override
-    public void encodeMeta(ByteBuffer buffer) {
-        buffer.clear();
+    public void encodeMeta(FileChannel channel) throws IOException {
+        int metaSize = 8 + 2 * 13 + symbolsMap.keySet().stream().mapToInt(s -> s.length() * 2 + 3).sum() + 4;
+        ByteBuffer buffer = ByteBuffer.allocate(metaSize);
 
         buffer.putLong(msgCount);   // total message count
 
@@ -96,28 +98,25 @@ public class EbatEncoder implements Encoder {
         for (char c: Util.CONDITIONS)
             buffer.putChar(c);
 
-        long total = 0;
+        int total = 0;
         for (String symbol: symbolsMap.keySet()) {
             byte[] sbytes = symbol.getBytes(Charset.forName(Util.ENC));
-            if (buffer.remaining() < sbytes.length + 3) {
-                buffer.flip();
-                buffer.clear();
-            }
             buffer.putShort(symbolsMap.get(symbol));
             buffer.put((byte) sbytes.length);
             buffer.put(sbytes);
             total += (sbytes.length + 3);   // short + 1-byte length of a symbol + symbol bytes count
         }
-        buffer.putLong(total);
+        buffer.putInt(total);
 
         buffer.flip();
+        channel.write(buffer);
     }
 
     /**
      * PRIVATE METHODS
      */
 
-    private short parseSymbol(String symbol) {
+    private short encodeSymbol(String symbol) {
         short symbolCode = nextFreeSymbolCode;
         if (symbolsMap.containsKey(symbol))
             symbolCode = symbolsMap.get(symbol);
@@ -130,7 +129,7 @@ public class EbatEncoder implements Encoder {
         if (same)
             bb.put(Util.SPECIAL_BYTE);
         else {
-            switch (type(val)) {
+            switch (Util.type(val)) {
                 case BYTE:
                     bb.put((byte)val);
                     break;
@@ -141,47 +140,22 @@ public class EbatEncoder implements Encoder {
                     bb.putInt((int)val);
                     break;
                 default:
+                    bb.putLong(val);
             }
         }
     }
 
-    private TYPE type(long num) {
-        if (num <= Byte.MAX_VALUE)
-            return TYPE.BYTE;
-        if (num <= Short.MAX_VALUE)
-            return TYPE.SHORT;
-        if (num <= Integer.MAX_VALUE)
-            return TYPE.INT;
-        return TYPE.LONG;
-    }
-
-    private byte packType(byte b, TYPE t, int shift) {
-        switch (t) {
-            case BYTE:
-                return b;
-            case SHORT:
-                return (byte)(b | 1 << shift);
-            case INT:
-                return (byte)(b | 2 << shift);
-            default:
-                return (byte)(b | 3 << shift);
+    private void putIfNotSame(short val, boolean same, ByteBuffer bb) {
+        if (same)
+            bb.put(Util.SPECIAL_BYTE);
+        else {
+            switch (Util.type(val)) {
+                case BYTE:
+                    bb.put((byte) val);
+                    break;
+                default:
+                    bb.putShort(val);
+            }
         }
-    }
-
-    public static void main(String[] args) {
-        EbatEncoder enc = new EbatEncoder();
-        byte  b = enc.packType(Util.SPECIAL_BYTE, TYPE.BYTE, 0);
-        b = enc.packType(b, TYPE.SHORT, 2);
-        b = enc.packType(b, TYPE.INT, 4);
-        b = enc.packType(b, TYPE.LONG, 6);
-
-        System.out.println(Integer.toBinaryString(b & 255));
-
-        byte xch = 3;
-        byte sd = 4;
-        byte cond = 2;
-
-        byte combined = (byte)(xch | sd << 2 | cond << 5);
-        System.out.println(Integer.toBinaryString(combined & 255));
     }
 }
