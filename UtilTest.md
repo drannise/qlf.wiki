@@ -1,10 +1,9 @@
-package quantlab.compressor;
+package qlf;
 
 import org.junit.Before;
 import org.junit.Test;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.*;
 
 /**
  * Created by drannise on 15/11/2015
@@ -24,37 +23,70 @@ public class UtilTest {
 
     @Test
     public void testPricePacking() {
-        assertEquals(Util.packPrice("12345"), 12345);           // 00000000000000000011000000111001
-        assertEquals(Util.packPrice("0"), 0);                   // 00000000000000000000000000000000
-        assertEquals(Util.packPrice("0.07"), 268435463);        // 00010000000000000000000000000111
-        assertEquals(Util.packPrice("0.12345"), 671100985);     // 00101000000000000011000000111001
-        assertEquals(Util.packPrice("1.2345"), 536883257);      // 00100000000000000011000000111001
-        assertEquals(Util.packPrice("12.345"), 402665529);      // 00011000000000000011000000111001
-        assertEquals(Util.packPrice("-12345"), -2147471303);    // 10000000000000000011000000111001
-//        assertEquals(Util.packPrice("-0.07"), );                // 10010000000000000000000000000111
-        assertEquals(Util.packPrice("-0.12345"), -1476382663);  // 10101000000000000011000000111001
-        assertEquals(Util.packPrice("-1.2345"), -1610600391);   // 10100000000000000011000000111001
-        assertEquals(Util.packPrice("-12.345"), -1744818119);   // 10011000000000000011000000111001
+        assertEquals(Util.packPrice("12345"), 12345);
+        assertEquals(Util.packPrice("0"), 0);
+        assertEquals(Util.packPrice("0.07"), 7);
+        assertEquals(Util.packPrice("0.12345"), 12345);
+        assertEquals(Util.packPrice("1.2345"), 12345);
+        assertEquals(Util.packPrice("12.345"), 12345);
+        assertEquals(Util.packPrice("-12345"), -12345);
+        assertEquals(Util.packPrice("-0.07"), -7);
+        assertEquals(Util.packPrice("-0.12345"), -12345);
+        assertEquals(Util.packPrice("-1.2345"), -12345);
+        assertEquals(Util.packPrice("-12.345"), -12345);
+
+        assertEquals(Util.packPrice("146.14"), 14614);
+        assertEquals(Util.packPrice("0.0025"), 25);
+        assertEquals(Util.packPrice("107.1328125"), 1071328125);
+        assertEquals(Util.packPrice("-0.01"), -1);
+        assertEquals(Util.packPrice("-1"), -1);
+    }
+
+    @Test
+    public void testPricePrecisionPacking() {
+        assertEquals(Util.packPricePrecision("12345"), 0);
+        assertEquals(Util.packPricePrecision("0"), 0);
+        assertEquals(Util.packPricePrecision("0.07"), 2);
+        assertEquals(Util.packPricePrecision("0.12345"), 5);
+        assertEquals(Util.packPricePrecision("1.2345"), 4);
+        assertEquals(Util.packPricePrecision("12.345"), 3);
+        assertEquals(Util.packPricePrecision("-12345"), 0);
+        assertEquals(Util.packPricePrecision("-0.07"), 2);
+        assertEquals(Util.packPricePrecision("-0.12345"), 5);
+        assertEquals(Util.packPricePrecision("-1.2345"), 4);
+        assertEquals(Util.packPricePrecision("-12.345"), 3);
+
+        assertEquals(Util.packPricePrecision("146.14"), 2);
+        assertEquals(Util.packPricePrecision("0.0025"), 4);
+        assertEquals(Util.packPricePrecision("107.1328125"), 7);
+        assertEquals(Util.packPricePrecision("-0.01"), 2);
+        assertEquals(Util.packPricePrecision("-1"), 0);
     }
 
     @Test
     public void testPriceUnpacking() {
-        assertEquals(Util.unpackPrice(12345), "12345");           // 00000000000000000011000000111001
-        assertEquals(Util.unpackPrice(0), "0");                   // 00000000000000000000000000000000
-        assertEquals(Util.unpackPrice(268435463), "0.07");        // 00010000000000000000000000000111
-        assertEquals(Util.unpackPrice(671100985), "0.12345");     // 00101000000000000011000000111001
-        assertEquals(Util.unpackPrice(536883257), "1.2345");      // 00100000000000000011000000111001
-        assertEquals(Util.unpackPrice(402665529), "12.345");      // 00011000000000000011000000111001
-        assertEquals(Util.unpackPrice(-2147471303), "-12345");    // 10000000000000000011000000111001
-        assertEquals(Util.unpackPrice(-1476382663), "-0.12345");  // 10101000000000000011000000111001
-        assertEquals(Util.unpackPrice(-1610600391), "-1.2345");   // 10100000000000000011000000111001
-        assertEquals(Util.unpackPrice(-1744818119), "-12.345");   // 10011000000000000011000000111001
+        assertEquals(Util.unpackPrice(12345, (byte)0), "12345");
+        assertEquals(Util.unpackPrice(0, (byte)0), "0");
+        assertEquals(Util.unpackPrice(7, (byte)2), "0.07");
+        assertEquals(Util.unpackPrice(12345, (byte)5), "0.12345");
+        assertEquals(Util.unpackPrice(12345, (byte)4), "1.2345");
+        assertEquals(Util.unpackPrice(12345, (byte)3), "12.345");
+        assertEquals(Util.unpackPrice(-12345, (byte)0), "-12345");
+        assertEquals(Util.unpackPrice(-12345, (byte)5), "-0.12345");
+        assertEquals(Util.unpackPrice(-12345, (byte)4), "-1.2345");
+        assertEquals(Util.unpackPrice(-12345, (byte)3), "-12.345");
+
+        assertEquals(Util.unpackPrice(14614, (byte)2), "146.14");
+        assertEquals(Util.unpackPrice(25, (byte)4), "0.0025");
+        assertEquals(Util.unpackPrice(1071328125, (byte)7), "107.1328125");
+        assertEquals(Util.unpackPrice(-1, (byte)2), "-0.01");
+        assertEquals(Util.unpackPrice(-1, (byte)0), "-1");
     }
 
-    @Test
-    public void testPricePackingUnpacking() {
-        assertEquals(Util.unpackPrice(Util.packPrice("146.14")), "146.14");
-    }
+//    @Test
+//    public void testPricePackingUnpacking() {
+//        assertEquals(Util.unpackPrice(Util.packPrice("146.14")), "146.14");
+//    }
 
     @Test
     public void testXchSideCondPacking() {
@@ -92,9 +124,40 @@ public class UtilTest {
 
     @Test
     public void testUnpackType() {
-        assertEquals(Util.unpackType((byte)0, 0), Util.TYPE.BYTE);
-        assertEquals(Util.unpackType((byte)4, 2), Util.TYPE.SHORT);
-        assertEquals(Util.unpackType((byte)32, 4), Util.TYPE.INT);
-        assertEquals(Util.unpackType((byte)-64, 6), Util.TYPE.LONG);
+        assertEquals(Util.unpackType((byte) 0, 0), Util.TYPE.BYTE);
+        assertEquals(Util.unpackType((byte) 4, 2), Util.TYPE.SHORT);
+        assertEquals(Util.unpackType((byte) 32, 4), Util.TYPE.INT);
+        assertEquals(Util.unpackType((byte) -64, 6), Util.TYPE.LONG);
+    }
+
+    @Test
+    public void testSetBit() {
+        assertEquals(Util.setBit((byte)0, 0), 1);
+        assertEquals(Util.setBit((byte)0, 1), 2);
+        assertEquals(Util.setBit((byte)0, 2), 4);
+        assertEquals(Util.setBit((byte)0, 3), 8);
+        assertEquals(Util.setBit((byte)0, 4), 16);
+        assertEquals(Util.setBit((byte)0, 5), 32);
+        assertEquals(Util.setBit((byte) 0, 6), 64);
+        assertEquals(Util.setBit((byte) 0, 7), -128);
+
+        assertEquals(Util.setBit((byte) 5, 0), 5);
+        assertEquals(Util.setBit((byte) 5, 1), 7);
+    }
+
+    @Test
+    public void testBitSet() {
+        assertTrue(Util.bitSet((byte) 1, 0));
+        assertTrue(Util.bitSet((byte) 2, 1));
+        assertTrue(Util.bitSet((byte) 4, 2));
+        assertTrue(Util.bitSet((byte) 8, 3));
+        assertTrue(Util.bitSet((byte) 16, 4));
+        assertTrue(Util.bitSet((byte) 32, 5));
+        assertTrue(Util.bitSet((byte) 64, 6));
+        assertTrue(Util.bitSet((byte) -128, 7));
+
+        assertTrue(Util.bitSet((byte) 5, 0));
+        assertFalse(Util.bitSet((byte) 5, 1));
     }
 }
+
