@@ -1,9 +1,9 @@
-package qlf;
+package quantlab.compressor;
 
 import java.util.Arrays;
 
 /**
- * Created by drannise on 16/11/2015
+ * Created by drannise on 15/11/15
  */
 public class Util {
     public static final String ENC = "US-ASCII";
@@ -44,6 +44,11 @@ public class Util {
             return (neg) ? "-" + d : d;
         if (precision == d.length())
             return (neg) ? "-0." + d : "0." + d;
+        if (precision > d.length()) {
+            for (int i = 0; i < precision - d.length(); i++)
+                d = "0" + d;
+            return (neg) ? "-0." + d: "0." + d;
+        }
         if (neg)
             d = "-" + d;
         int fp = d.length() - precision;
@@ -59,11 +64,53 @@ public class Util {
     }
 
     public static char[] unpackXchSideCond(byte xchSideCond) {
-        byte xch = (byte)(xchSideCond & (byte)3);       // 00000011
-        byte side = (byte)(xchSideCond >>> 2 & (byte)7);     // 00011100
-        byte cond = (byte)(xchSideCond >>> 5 & (byte)3);     // 01100000
+        int xch = (xchSideCond & (byte)3);               // 00000011
+        int side = (xchSideCond >>> 2 & (byte)7);        // 00011100
+        int cond = (xchSideCond >>> 5 & (byte)3);        // 01100000
         return new char[] { EXCHANGES[xch], SIDES[side], CONDITIONS[cond]};
     }
+
+    public static TYPE type(long num) {
+        if (num <= Byte.MAX_VALUE && num >= Byte.MIN_VALUE)
+            return TYPE.BYTE;
+        if (num <= Short.MAX_VALUE && num >= Short.MIN_VALUE)
+            return TYPE.SHORT;
+        if (num <= Integer.MAX_VALUE && num >= Integer.MIN_VALUE)
+            return TYPE.INT;
+        return TYPE.LONG;
+    }
+
+    public static byte packType(byte b, TYPE t, int shift) {
+        switch (t) {
+            case BYTE:
+                return b;
+            case SHORT:
+                return (byte)(b | 1 << shift);
+            case INT:
+                return (byte)(b | 2 << shift);
+            default:
+                return (byte)(b | 3 << shift);
+        }
+    }
+
+    public static TYPE unpackType(byte b, int offset) {
+        byte offs = (byte)(3<<offset);
+        byte typeByte =(byte)((b & offs) >>> offset);
+        switch (typeByte) {
+            case 0:
+                return TYPE.BYTE;
+            case 1:
+                return TYPE.SHORT;
+            case 2:
+                return TYPE.INT;
+            default:
+                return TYPE.LONG;
+        }
+    }
+
+    /**
+     * PRIVATE FUNCTIONS
+     */
 
     private static byte getByteForChar(char ch, char[] chars) {
         for (byte b = (byte)0; b < chars.length; b++) {
