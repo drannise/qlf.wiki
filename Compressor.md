@@ -1,4 +1,4 @@
-package quantlab.compressor;
+package qlf;
 
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -75,3 +75,4 @@ public class Compressor {
         }
     }
 }
+
